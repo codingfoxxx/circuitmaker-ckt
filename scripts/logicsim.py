@@ -8,6 +8,8 @@ exact connectivity CircuitMaker uses (wire metadata).  Values are 0/1/X.
     python logicsim.py DIVIDER.CKT --clock CLK --pulses 120 --freq U2.Q0
     python logicsim.py STOPN.CKT --clock CLK --pulses 60 --bcd U2,U1 \
          --script "50:RST=1,52:RST=0"          # toggle switch RST after pulse 50 / 52
+    python logicsim.py COUNTER.CKT --clock CLK --pulses 70 \
+         --watch "HI=U5.Q,U6.Q,U7.Q;LO=U1.Q,U2.Q,U3.Q,U4.Q"   # counters made of flip-flops
     add --sweep 50 to repeat with random propagation delays (race detection)
 
 Python API: ``Sim.load(path)``, ``sim.set(ref, v)``, ``sim.run(ticks)``,
@@ -729,6 +731,7 @@ def _cli(argv=None):
     ap.add_argument("--freq", help="signal whose period (in clock pulses) is measured, e.g. U2.Q0")
     ap.add_argument("--script", default="", help="'N:REF=V,...' set switch REF to V after clock pulse N")
     ap.add_argument("--sweep", type=int, default=0, help="repeat N times with random delays 1..4")
+    ap.add_argument("--watch", help="groups of signals read as binary, MSB first: 'HI=U1.Q,U2.Q;LO=U3.Q,U4.Q'")
     ap.add_argument("--show", type=int, default=60, help="print at most this many states")
     ap.add_argument("--sweep-half-period", type=int, default=50,
                     help="Pulser high/low used during --sweep runs (ticks)")
@@ -762,9 +765,15 @@ def _cli(argv=None):
         t_start = 0
 
         def read():
+            if a.watch:
+                out = []
+                for grp in a.watch.split(";"):
+                    bits = [sim.get(x) for x in grp.split("=")[-1].split(",")]
+                    out.append("?" if X in bits else str(int("".join(map(str, bits)), 2)))
+                return ":".join(out) if any(len(o) > 1 for o in out) else "".join(out)
             vals = [sim.bcd(r) for r in a.bcd.split(",")]
             return "".join("?" if v is None else str(v) if v < 10 else f"[{v}]" for v in vals)
-        if a.bcd:
+        if a.bcd or a.watch:
             seq.append(read())                      # state before the first pulse
         n = 0
         guard = 0
@@ -775,7 +784,7 @@ def _cli(argv=None):
             if len(sim.edges(clk_sig, kind="fall")) > before:
                 n += 1
                 sim.run(max(1, period - 2))         # sample just before the next edge
-                if a.bcd:
+                if a.bcd or a.watch:
                     seq.append(read())
                 for ref, v in script.get(n, []):    # switch actions happen after sampling
                     sim.set(ref, v)
@@ -784,7 +793,7 @@ def _cli(argv=None):
         sig = tuple(seq)
         signatures.add(sig)
         if run is None:
-            if a.bcd:
+            if a.bcd or a.watch:
                 print(f"display before pulse 1, then after each falling clock edge (1..{a.pulses}):")
                 for i in range(0, min(len(seq), a.show), 20):
                     print(f"  [{i:3d}] " + " ".join(seq[i:i + 20]))
