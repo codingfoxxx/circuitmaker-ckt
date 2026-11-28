@@ -16,8 +16,10 @@ Python API: ``Sim.load(path)``, ``sim.set(ref, v)``, ``sim.run(ticks)``,
 Implemented models (add more in make_device): gates of any width (AND/NAND/
 OR/NOR/XOR/XNOR/NOT/BUF, 74xx symbols and 4001/4011/4069/4070/4071/4077/4081/
 4093/4023/4025/4073/4075/4012/4002/4082/4072/4049/4050), 74LS90/92/93 (with
-their internal ripple structure), 74LS74, 74LS73/76/107/112, 4013, 4027,
-74LS192/193, 74LS160/161/162/163, 74LS47/48, 4511 (decoders: data inputs only),
+their internal ripple structure), 74LS74, 74LS73/76/107/112 (dual symbols and
+the single-part 74112~), generic D Flip-Flop~ (no S/R), 4013, 4027,
+74LS192/193, 74LS160/161/162/163, 74LS47/48/248, 4511 (decoders: data inputs only),
+Buffer 3S~ (74LS126 OE active high / 74LS125 active low; disabled output reads X),
 74LS165 (PISO), 74LS164 (SIPO); sources Pulser, Logic Switch (state = nets[10]),
 Hex Key (value = nets[10]), +V (value = label), Ground; sinks Logic/Hex Display,
 SCOPE, 7-seg.  ``sim.hexdisp(ref)`` reads a Hex Display.
@@ -218,7 +220,8 @@ class DFF(Device):
 
     def evaluate(self):
         for i, u in enumerate(self.units):
-            s, r = self.inp(u["s"]), self.inp(u["r"])
+            s = self.inp(u["s"]) if u.get("s") else (1 if self.al else 0)
+            r = self.inp(u["r"]) if u.get("r") else (1 if self.al else 0)
             if self.al:
                 s, r = NOT(s), NOT(r)
             if s == 1 or r == 1:
@@ -445,6 +448,22 @@ class Const(Device):
         self.drive(self.pin, v, delay=0)
 
 
+class TriBuf(Device):
+    """3-state buffer (Buffer 3S~). Disabled output is shown as X (high impedance, no logic model for Z)."""
+
+    def __init__(self, ref, pins, sim, active_low=False):
+        super().__init__(ref, pins, sim)
+        self.al = active_low
+
+    def evaluate(self):
+        en = self.inp("OE")
+        if self.al:
+            en = NOT(en)
+        self.drive("O", self.inp("I1" if "I1" in self.pins else "I") if en == 1 else X)   # loader renames "I" to I1
+
+    init = evaluate
+
+
 class Sink(Device):
     pass
 
@@ -464,6 +483,10 @@ def make_device(sim, ref, comp, pinnets):
     if m:
         return Gate(ref, pinnets, sim, m.group(2), int(m.group(1)))
     base = name.split(":")[0]
+    if base == "D Flip-Flop":
+        return DFF(ref, pinnets, sim, [dict(cp="CP", d="D", s=None, r=None, q="Q", qn="{Q}")], active_low=True)
+    if base == "Buffer 3S":                # 74LS126: OE active high; 74LS125: active low
+        return TriBuf(ref, pinnets, sim, active_low="125" in model)
     if base in ("Inverter",):
         return Gate(ref, pinnets, sim, "NOT", 1)
     if base in ("Buffer",):
@@ -477,6 +500,9 @@ def make_device(sim, ref, comp, pinnets):
     if num == "7474":
         units = [dict(cp=f"CP{i}", d=f"D{i}", s=f"S{i}", r=f"R{i}", q=f"Q{i}", qn=f"{{Q{i}}}") for i in (1, 2)]
         return DFF(ref, pinnets, sim, units, active_low=True)
+    if num in ("7476", "74112", "7473", "74107") and "J" in pinnets:
+        return JKFF(ref, pinnets, sim, [dict(j="J", k="K", cp="CP", s="S" if "S" in pinnets else None,
+                    r="R" if "R" in pinnets else None, q="Q", qn="{Q}")], falling=True, active_low=True)
     if num in ("7476", "74112", "7473", "74107"):
         units = [dict(j=f"J{i}", k=f"K{i}", cp=f"CP{i}", s=f"SD{i}" if f"SD{i}" in pinnets else None,
                       r=f"RD{i}" if f"RD{i}" in pinnets else f"R{i}" if f"R{i}" in pinnets else None,
@@ -494,6 +520,8 @@ def make_device(sim, ref, comp, pinnets):
         return HexKey(ref, pinnets, sim, comp.nets[10] if len(comp.nets) > 10 else 0)
     if num in ("7447", "7448") or base == "4511":
         return BCD7Seg(ref, pinnets, sim, active_low=(num == "7447"))
+    if num == "74248":                     # like the 7448; SEG already lights a on 6 and d on 9
+        return BCD7Seg(ref, pinnets, sim, active_low=False)
     if base == "4013":                     # one D flip-flop per part, active-HIGH S/R, rising edge
         return DFF(ref, pinnets, sim, [dict(cp="CP", d="D", s="S", r="R", q="Q", qn="{Q}")], active_low=False)
     if base == "4027":                     # JK, rising edge, active-HIGH S/R
@@ -557,6 +585,8 @@ class Sim:
             if not s:
                 continue
             ref = comp.designator or f"#{i}"
+            if ref in sim.devices:              # duplicate designators (e.g. several switches named VCC)
+                ref = f"{ref}#{i}"
             pinnets = {}
             seen = defaultdict(int)
             for p in s.pins:
