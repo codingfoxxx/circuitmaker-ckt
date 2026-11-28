@@ -29,6 +29,9 @@ trace 119, split horizontal 74, arrow tool 85, Wave > Save As Text 134 (analog o
 - **Step** (117) advances exactly **1 tick**, synchronously (`SendMessage`; 150 steps take ~0.1 s). The
   Step Size edit on the Digital tab can be changed with `WM_SETTEXT` (it reads back), but CM ignores it.
   So stepping N ticks = N Step messages (`step_ticks(n)`).
+  On some machines Step can get very slow (seconds per tick) and CM may then stop answering messages;
+  the cause is not known. If that happens, use `logicsim.py` + `cm_verify.py nets` as the proof and say
+  that the in-CM run did not happen.
 - After Reset: ripple counter outputs are X for 1 tick, then 0. The Pulser output is LOW for `low+1`
   ticks, then alternates; its k-th falling edge is at `t = 1 + k·(low+high)`.
 - 74LS90 in CM ripples internally about 1 tick per stage. For example, from the 4th clock fall to Q2
@@ -60,6 +63,10 @@ trace 119, split horizontal 74, arrow tool 85, Wave > Save As Text 134 (analog o
 4. **Wire colours.** `logic_at(x, y)` reads red/blue/green at a schematic point (needs CM visible).
 5. **Netlist oracle.** Save As makes CM write its own per-pin net ids. `cm_verify.py nets` compares them
    with `ckt.build_nets` (ground symbols form one global net in both).
+6. **Schematic image.** File > Export > Schematic Graphic File (id 24, dialog "Save Metafile") writes the
+   whole sheet as a WMF drawn by CM, independent of the window position, zoom or screen size. Pillow cannot
+   open it; LibreOffice converts it to a vector PDF on an A4 page. `schematic_png.py` crops that page to
+   the drawing and renders it with PyMuPDF. Wires come out black (no simulation colours).
 
 ## Things that did not work (don't retry)
 - Command-line open. Posted mouse messages for double-click. `WM_COMMAND 118` as stop. Step Size via

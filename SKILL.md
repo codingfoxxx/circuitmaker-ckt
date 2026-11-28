@@ -26,6 +26,7 @@ MISSING, fix that (e.g. `pip install pywin32 pillow`) before building anything.
 | `wavewmf.py` | decodes CM's digital-waveform WMF export into samples |
 | `harvest_templates.py` | adds component records from a CM-saved file to `assets/templates.json` |
 | `wavepng.py` | timing diagram (PNG) from per-tick traces; `cm_verify.py wave F.CKT waves.png` calls it |
+| `schematic_png.py` | whole sheet as a cropped high-res PNG, drawn by CM (Export > Schematic Graphic File); works with CM covered and sheets larger than the screen. Needs LibreOffice + PyMuPDF |
 | `check_setup.py` | checks Python, pywin32, Pillow, the CircuitMaker install and `Device.lib`. Run it first on a new machine |
 
 ## Workflow (do all steps; report honestly which ones ran)
@@ -42,14 +43,16 @@ MISSING, fix that (e.g. `pip install pywin32 pillow`) before building anything.
    tip *looks* connected and misleads the reader); fix them unless you can explain each one.
 4. **`python logicsim.py out.CKT --clock CLK --pulses N --bcd TENS,UNITS [--script "n:SW=1,..."] --sweep 40`**
    gives the expected sequence. The sweep must say `robust`. For dividers, use `--freq REF.PIN` (period in
-   input clocks + duty).
+   input clocks + duty). For counters built from discrete flip-flops (no counter IC to read with `--bcd`),
+   use `--watch "HI=U5.Q,U6.Q,U7.Q;LO=U1.Q,U2.Q,U3.Q,U4.Q"` (MSB first).
 5. **Prove it in CircuitMaker** (ask before taking over the user's CircuitMaker window; a running
    instance may hold unsaved work):
    - `python cm_verify.py nets out.CKT` → `"popups": []`, `"nets_equal": true`
    - counters: `python cm_verify.py count out.CKT --pulses N --displays DEZ,UNI [--click "60:RST,62:RST"]`
    - waveforms: put SCOPE probes in the circuit, then `python cm_verify.py wave out.CKT waves.png --ticks 600`
      (prints the per-tick traces and saves a timing diagram)
-6. **Deliver** the `.CKT` files, screenshots (`cm_verify.py shot`) and a short `VALIDACAO.md` that states
+6. **Deliver** the `.CKT` files, schematic images (`schematic_png.py` for the whole sheet; `cm_verify.py shot`
+   for what is on screen) and a short `VALIDACAO.md` that states
    what each check showed and what was *not* verified. Copy the files somewhere the user works. Never write
    into `C:\Program Files\CircuitMaker 2000`: Windows silently redirects the write to
    `%LOCALAPPDATA%\VirtualStore\...`, and CM then reads a different copy than the one you edit.
@@ -86,7 +89,9 @@ MISSING, fix that (e.g. `pip install pywin32 pillow`) before building anything.
   already has, hold the clock during asynchronous loads, and make the clock high time longer than the
   counter's delay to its stop output. Recipe and proof: `references/design-recipes.md`.
 - CM screenshots and display reads use `screen_canvas()` (screen grab). PrintWindow returns half-drawn
-  canvases during simulation.
+  canvases during simulation. A screen grab only sees CM if it is on top: when another window (e.g. the
+  terminal running Claude) covers it, `shot`, `count` and `logic_at` read that window instead. For
+  images of the schematic itself, prefer `schematic_png.py`.
 
 Details: `references/ckt-format.md` (file grammar), `references/circuitmaker-gui.md` (automation,
 simulator timing, colors, pitfalls), `references/devices-pins.md` (generated pin table of ~50 common
