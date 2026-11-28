@@ -40,6 +40,11 @@ check(f"Windows ({platform.system()} {platform.release()})", platform.system() =
       "CircuitMaker 2000 and the GUI automation (cmgui.py, cm_verify.py) need Windows")
 check("pywin32 (win32gui)", has_module("win32gui"), "pip install pywin32")
 check("Pillow (PIL)", has_module("PIL"), "pip install pillow")
+check("PyMuPDF (optional: schematic_png.py)", has_module("pymupdf"), "pip install pymupdf", required=False)
+_soffice = next((c for c in (os.environ.get("SOFFICE", ""), r"C:\Program Files\LibreOffice\program\soffice.exe")
+                 if c and Path(c).is_file()), "")
+check("LibreOffice (optional: schematic_png.py)", bool(_soffice),
+      "install LibreOffice, or set SOFFICE to soffice.exe", required=False)
 check(f"CircuitMaker 2000 in {CM_DIR}", (CM_DIR / "cirmaker.exe").is_file(),
       "install CircuitMaker 2000, or set CM2000_DIR to its folder")
 lib_ok = (CM_DIR / "Device.lib").is_file()
