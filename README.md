@@ -51,6 +51,9 @@ python devlib.py show 74LS90                         # pinos de um componente da
 python cm_verify.py nets ARQ.CKT                     # abre no CircuitMaker e compara a netlist dele com a nossa
 python cm_verify.py count ARQ.CKT --pulses 50 --displays DEZ,UNI   # lê os displays a cada pulso
 python cm_verify.py wave ARQ.CKT ondas.png --ticks 600   # formas de onda das pontas SCOPE, em texto e PNG
+python schematic_png.py ARQ.CKT circuito.png         # esquemático inteiro em PNG (precisa de LibreOffice e PyMuPDF)
+python logicsim.py ARQ.CKT --clock CLK --pulses 70 --watch "HI=U5.Q,U6.Q,U7.Q;LO=U1.Q,U2.Q,U3.Q,U4.Q"
+                                                     # contador feito com flip-flops: lê as saídas Q como número
 ```
 
 Para gerar um circuito por código, use a API `Schematic` do `build.py`. O `SKILL.md` tem um exemplo mínimo.

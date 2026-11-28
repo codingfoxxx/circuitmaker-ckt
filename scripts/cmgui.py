@@ -42,7 +42,7 @@ user32 = ctypes.windll.user32
 
 MENU = {
     "new": 2, "open": 3, "close": 14, "save": 16, "save_as": 17, "revert": 18,
-    "export_pcb_netlist": 28, "export_spice_netlist": 29, "bom": 31, "exit": 39,
+    "export_schematic": 24, "export_pcb_netlist": 28, "export_spice_netlist": 29, "bom": 31, "exit": 39,
     "select_all": 53, "zoom_fit": 79, "refresh": 81,
     "analog_mode": 109, "digital_mode": 110, "analyses_setup": 112,
     "check_pins": 113, "check_wires": 114,
@@ -377,6 +377,22 @@ class CM:
             win32gui.SendMessage(xm, win32con.WM_SETTEXT, 0, str(xmag))
         time.sleep(0.2)
         return [win32gui.GetWindowText(h) for h in (step, xm, _speed)]
+
+    def export_schematic(self, path: str | os.PathLike) -> str:
+        """File > Export > Schematic Graphic File: the whole sheet as a WMF, drawn
+        by CM itself (not a screen grab), so it works with CM covered or minimized
+        and with sheets larger than the screen.  ``schematic_png.py`` turns it
+        into a cropped PNG."""
+        path = str(Path(path).resolve())
+        if Path(path).exists():
+            Path(path).unlink()
+        self.cmd("export_schematic", wait=1.5)
+        self._file_dialog(path)
+        t0 = time.time()
+        while time.time() - t0 < 15 and not (Path(path).exists() and Path(path).stat().st_size):
+            time.sleep(0.2)
+        time.sleep(0.5)
+        return path
 
     def export_waveforms(self, path: str | os.PathLike) -> str:
         """File > Export > Waveform Metafile (digital waveform window -> WMF)."""
